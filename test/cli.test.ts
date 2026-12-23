@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { suite, test } from 'node:test'
+import { compareReports, type HostReport, type Report } from '../src/report.ts'
+import { VERSION } from '../src/version.ts'
+import { app, cli, execute, folder, hybrid, serve, watch, watcher } from './helpers.ts'
+
+const kyberscope = (...args: string[]) => execute(process.execPath, [cli, ...args])
+const node = (code: string) => ['--', process.execPath, ...app(code)]
+const get = (port: number, options = '') => `
+  import https from 'node:https'
+  https.get({ host: 'localhost', port: ${port}, agent: false, ${options} }, (response) => response.resume())
+  console.log('from the app')`
+
+suite('output', { concurrency: 2 }, () => {
+  test('one line per host, on stderr, when the app ends', hybrid, async () => {
+    const [first, second] = [await serve(), await serve({ ecdhCurve: 'X25519' })]
+    const { stdout, stderr, code } = await kyberscope(
+      ...node(`
+        await fetch('https://localhost:${first}/')
+        await fetch('https://localhost:${second}/')
+        console.log('from the app')
+        process.exit()`),
+    )
+    assert.equal(code, 0)
+    assert.equal(stdout, 'from the app\n')
+    assert.match(stderr, /^kyberscope {2}Node\.js [\d.]+, OpenSSL \S+$/m)
+    assert.match(stderr, new RegExp(`^localhost:${first} {2}protected {5}X25519MLKEM768$`, 'm'))
+    assert.match(stderr, new RegExp(`^localhost:${second} {2}not yet {7}the app offered`, 'm'))
+    assert.match(stderr, /^1 of 2 hosts with a post-quantum key exchange\./m)
+  })
+
+  test('without the command line, with --import', hybrid, async () => {
+    const port = await serve()
+    const args = app(get(port), ['--import', watcher])
+    const { stdout, stderr, code } = await execute(process.execPath, args)
+    assert.equal(code, 0)
+    assert.equal(stdout, 'from the app\n')
+    assert.match(stderr, new RegExp(`^localhost:${port} {2}protected`, 'm'))
+  })
+
+  test('--json leaves only the report on stdout', async () => {
+    const { report, stderr } = await watch(get(await serve()))
+    assert.equal(stderr, 'from the app\n')
+    assert.equal(report.format, 1)
+    assert.deepEqual(report.runtimes, [
+      { node: process.versions.node, openssl: process.versions.openssl },
+    ])
+  })
+
+  test('an app without connections', async () => {
+    const { stderr } = await kyberscope(...node(''))
+    assert.match(stderr, /No outgoing TLS connections were seen\./)
+  })
+
+  test('the processes that the app starts', hybrid, async () => {
+    const port = await serve()
+    const { report } = await watch(`
+      import { spawnSync } from 'node:child_process'
+      const code = "fetch('https://localhost:${port}/').then((r) => r.text())"
+      spawnSync(process.execPath, ['--eval', code], { stdio: 'inherit' })`)
+    assert.deepEqual(
+      report.hosts.map((host) => [host.port, host.status]),
+      [[port, 'protected']],
+    )
+  })
+
+  test('on demand, from the app', hybrid, async () => {
+    const port = await serve()
+    const code = `
+      import { getReport } from ${JSON.stringify(watcher)}
+      await (await fetch('https://localhost:${port}/')).text()
+      console.log(JSON.stringify(getReport().hosts.map((host) => host.status)))`
+    const { stdout } = await execute(process.execPath, app(code))
+    assert.equal(stdout, '["protected"]\n')
+  })
+})
+
+suite('baseline', { ...hybrid, concurrency: 2 }, () => {
+  const file = join(folder, 'baseline.json')
+
+  test('fails only when a protected host no longer is', async () => {
+    const port = await serve()
+    const saved = await kyberscope('--save', file, ...node(get(port)))
+    assert.equal(saved.code, 0)
+    assert.equal((JSON.parse(readFileSync(file, 'utf8')) as Report).hosts[0]!.status, 'protected')
+
+    const [same, lost, missing] = await Promise.all([
+      kyberscope('--baseline', file, ...node(get(port))),
+      kyberscope('--baseline', file, ...node(get(port, "ecdhCurve: 'P-256'"))),
+      kyberscope('--baseline', file, ...node('')),
+    ])
+    assert.equal(same.code, 0)
+    assert.match(same.stderr, /No host lost the protection/)
+    assert.equal(lost.code, 1)
+    assert.match(lost.stderr, /No longer protected:\n {2}localhost:\d+ {2}turned off by ecdhCurve/)
+    assert.equal(missing.code, 0)
+    assert.match(missing.stderr, /not checked in this run: localhost:\d+/)
+  })
+
+  test('refuses a file that is not a report, before running anything', async () => {
+    const wrong = join(folder, 'wrong.json')
+    writeFileSync(wrong, '{}')
+    for (const path of [wrong, join(folder, 'nothing.json')]) {
+      const { code, stdout, stderr } = await kyberscope(
+        `--baseline=${path}`,
+        ...node('console.log("ran")'),
+      )
+      assert.equal(code, 2)
+      assert.equal(stdout, '')
+      assert.match(stderr, /Could not read the baseline/)
+    }
+  })
+
+  test('new hosts and hosts that were never protected do not fail', async () => {
+    const host = (name: string, status: HostReport['status']): HostReport => ({
+      host: name,
+      port: 443,
+      status,
+      outcomes: [],
+    })
+    const report = (...hosts: HostReport[]): Report => ({ format: 1, runtimes: [], hosts })
+    const before = report(host('a', 'not-yet'), host('b', 'protected'), host('c', 'protected'))
+    const now = report(host('a', 'switched-off'), host('b', 'unknown'), host('d', 'not-yet'))
+    const { lost, unchecked } = compareReports(before, now)
+    assert.deepEqual(lost, [])
+    assert.deepEqual(
+      unchecked.map((item) => item.host),
+      ['b', 'c'],
+    )
+  })
+})
+
+suite('the command', { concurrency: 2 }, () => {
+  test('its exit code is kept', async () => {
+    assert.equal((await kyberscope(...node('process.exit(7)'))).code, 7)
+  })
+
+  test('its options are its own, with or without --', async () => {
+    const code = 'console.log(process.argv.at(-1))'
+    for (const dashes of [['--'], []]) {
+      const command = [process.execPath, '--eval', code, 'x', '--json']
+      const { stdout } = await kyberscope(...dashes, ...command)
+      assert.equal(stdout, '--json\n')
+    }
+  })
+
+  test('NODE_OPTIONS and the other variables are kept', async () => {
+    const code = 'console.log(process.title, process.env.OTHER)'
+    const args = [cli, '--', process.execPath, '--eval', code]
+    const env = { NODE_OPTIONS: '--title=mine', OTHER: 'yes' }
+    assert.equal((await execute(process.execPath, args, { env })).stdout, 'mine yes\n')
+  })
+
+  test('one that does not exist, or that is not Node.js', async () => {
+    const missing = await kyberscope('--', 'there-is-no-such-command')
+    assert.equal(missing.code, 2)
+    assert.match(missing.stderr, /There is no command "there-is-no-such-command"/)
+
+    // Node.js answers this one without loading anything, like any other program would.
+    const other = await kyberscope('--', process.execPath, '--version')
+    assert.equal(other.code, 2)
+    assert.match(other.stderr, /did not start any Node\.js process/)
+  })
+
+  test('a signal reaches it', { skip: process.platform === 'win32' }, async () => {
+    const code = `
+      process.on('SIGTERM', () => { console.log('stopping'); process.exit(3) })
+      setInterval(() => {}, 1000)
+      process.kill(process.ppid, 'SIGTERM')`
+    const { stdout, code: exit } = await kyberscope(...node(code))
+    assert.equal(stdout, 'stopping\n')
+    assert.equal(exit, 3)
+  })
+
+  test('help, version and mistakes', async () => {
+    assert.match((await kyberscope('--help')).stdout, /kyberscope \[options\] -- <command>/)
+    assert.equal((await kyberscope('-v')).stdout, `${VERSION}\n`)
+    for (const args of [[], ['--nope', '--', 'node'], ['--save']]) {
+      const { code, stderr } = await kyberscope(...args)
+      assert.equal(code, 2)
+      assert.match(stderr, /kyberscope --help/)
+    }
+  })
+})
