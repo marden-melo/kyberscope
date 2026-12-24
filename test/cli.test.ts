@@ -153,6 +153,12 @@ suite('the command', { concurrency: 2 }, () => {
     assert.equal((await execute(process.execPath, args, { env })).stdout, 'mine yes\n')
   })
 
+  test('scripts of package.json', async () => {
+    writeFileSync(join(folder, 'package.json'), '{"scripts":{"hello":"node -p 6*7"}}')
+    const { stdout } = await kyberscope('--', 'npm', '--prefix', folder, 'run', '--silent', 'hello')
+    assert.equal(stdout, '42\n')
+  })
+
   test('one that does not exist, or that is not Node.js', async () => {
     const missing = await kyberscope('--', 'there-is-no-such-command')
     assert.equal(missing.code, 2)
