@@ -240,6 +240,20 @@ suite('the command', { concurrency: 2 }, () => {
     assert.equal(exit, 3)
   })
 
+  test('Ctrl+C in a terminal reaches it only once', { skip: windows }, async () => {
+    // The terminal sends it to both processes. Here only kyberscope gets it, so the app must not.
+    const code = `
+      process.on('SIGINT', () => { console.log('again'); process.exit(3) })
+      process.kill(process.ppid, 'SIGINT')
+      setTimeout(() => {}, 500)`
+    for (const stream of ['stdin', 'stdout', 'stderr', undefined]) {
+      const terminal = stream ? `process.${stream}.isTTY = true` : ''
+      const args = ['--import', `data:text/javascript,${terminal}`, cli, ...node(code)]
+      const { stdout, code: exit } = await execute(process.execPath, args)
+      assert.deepEqual([stdout, exit], stream ? ['', 0] : ['again\n', 3], stream)
+    }
+  })
+
   test('help, version and mistakes', async () => {
     assert.match((await kyberscope('--help')).stdout, /kyberscope \[options\] -- <command>/)
     assert.equal((await kyberscope('-v')).stdout, `${VERSION}\n`)
