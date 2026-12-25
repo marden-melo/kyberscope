@@ -75,15 +75,16 @@ npx kyberscope --save kyberscope.json -- npm test
 npx kyberscope --baseline kyberscope.json -- npm test
 ```
 
-O segundo comando termina com 1 se um endereço que estava protegido deixou de estar. Os endereços que essa execução não acessou são listados, mas não causam falha.
+O segundo comando termina com 1 se um endereço que estava protegido deixou de estar. Os endereços que essa execução não acessou são listados, mas não causam falha. Com `--strict` eles causam, assim como um processo que não pôde ser observado ou que continua depois do seu comando.
 
-| Opção                  |                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| `--save <arquivo>`     | Salva o relatório, para usar como referência                                   |
-| `--baseline <arquivo>` | Falha se um endereço protegido nesse relatório deixou de estar                 |
-| `--json`               | Mostra o relatório em JSON. O que o seu comando imprime passa a sair no stderr |
+| Opção                  |                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| `--save <arquivo>`     | Salva o relatório, para usar como referência                                            |
+| `--baseline <arquivo>` | Falha se um endereço protegido nesse relatório deixou de estar                          |
+| `--strict`             | Falha também se um endereço protegido não foi acessado ou um processo não foi observado |
+| `--json`               | Mostra o relatório em JSON. O que o seu comando imprime passa a sair no stderr          |
 
-O código de saída do seu comando é mantido. Se ele for 0, o Kyberscope termina com 1 quando um endereço perdeu a proteção e com 2 quando não conseguiu fazer o que você pediu.
+O código de saída do seu comando é mantido. Se ele for 0, o Kyberscope termina com 1 quando um endereço perdeu a proteção ou o `--strict` achou algo faltando, e com 2 quando não conseguiu fazer o que você pediu.
 
 ## O que ele faz com o seu app
 
