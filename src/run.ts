@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withPreload } from './node-options.ts'
 import { mergeReports, parseReport, type Report } from './report.ts'
 
 export interface RunResult {
@@ -11,9 +12,6 @@ export interface RunResult {
   /** Undefined when the command never started a Node.js process that could be watched. */
   report: Report | undefined
 }
-
-const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js'
-const WATCHER = new URL(`./index.${extension}`, import.meta.url).href
 
 /**
  * Runs a command and watches every Node.js process it starts.
@@ -31,7 +29,7 @@ export async function run(
       env: {
         ...process.env,
         KYBERSCOPE_DIR: folder,
-        NODE_OPTIONS: `${process.env['NODE_OPTIONS'] ?? ''} --import=${WATCHER}`.trim(),
+        NODE_OPTIONS: withPreload(process.env['NODE_OPTIONS']),
       },
     })
     const stop = passSignals(child)
