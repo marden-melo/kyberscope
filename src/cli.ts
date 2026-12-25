@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { formatComparison, formatReport } from './format.ts'
-import { compareReports, parseReport, type Report } from './report.ts'
+import { compareReports, hostName, parseReport, type Comparison, type Report } from './report.ts'
 import { run } from './run.ts'
 import { VERSION } from './version.ts'
 
@@ -15,12 +15,13 @@ const HELP = `
   Options
     --save <file>       save the report, to use it as a baseline
     --baseline <file>   fail if a host that was protected in this report no longer is
+    --strict            fail also if a protected host was not checked, or a process not watched
     --json              print the report as JSON. What the command prints goes to stderr
     -h, --help
     -v, --version
 
   Exit code: the one of your command. If it is 0, then 1 when a host lost its protection
-  and 2 when kyberscope could not do what you asked.
+  or --strict found something missing, and 2 when kyberscope could not do what you asked.
 `
 
 class UsageError extends Error {}
@@ -28,6 +29,7 @@ class UsageError extends Error {}
 const OPTIONS = {
   save: { type: 'string' },
   baseline: { type: 'string' },
+  strict: { type: 'boolean' },
   json: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
@@ -52,11 +54,27 @@ async function main(args: string[]): Promise<number> {
   if (options.json) console.log(JSON.stringify(report, null, 2))
   else console.error(`\n${formatReport(report, { color: useColor() })}`)
   if (options.save !== undefined) save(options.save, report)
-  if (!baseline) return code
+  const comparison = baseline && compareReports(baseline, report)
+  if (comparison) console.error(`\n${formatComparison(comparison)}`)
+  const missing = options.strict ? findMissing(report, comparison) : []
+  if (missing.length) {
+    console.error(`\nkyberscope: --strict fails because ${missing.join(' and ')}.`)
+  }
+  return code || (comparison?.lost.length || missing.length ? 1 : 0)
+}
 
-  const comparison = compareReports(baseline, report)
-  console.error(`\n${formatComparison(comparison)}`)
-  return code || (comparison.lost.length ? 1 : 0)
+/** What this run can't answer for. */
+function findMissing({ unwatched = [] }: Report, comparison?: Comparison): string[] {
+  const missing: string[] = []
+  if (comparison?.unchecked.length) {
+    const names = comparison.unchecked.map(hostName).join(', ')
+    missing.push(`the baseline has protected hosts that were not checked (${names})`)
+  }
+  if (unwatched.length) {
+    const names = unwatched.map(({ name }) => name).join(', ')
+    missing.push(`something could not be watched: ${names}`)
+  }
+  return missing
 }
 
 /** Everything after `--`, or after the first word that is not an option, is the command. */
