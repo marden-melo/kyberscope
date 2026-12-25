@@ -24,10 +24,17 @@ export interface FormatOptions {
 export function formatReport(report: Report, { color = false }: FormatOptions = {}): string {
   const paint = (style: Parameters<typeof styleText>[0], text: string) =>
     color ? styleText(style, text, { validateStream: false }) : text
-  const { runtimes, hosts } = report
+  const { runtimes, hosts, unwatched = [] } = report
   const versions = runtimes.map(({ node, openssl }) => `Node.js ${node}, OpenSSL ${openssl}`)
   const lines = [`${paint('bold', 'kyberscope')}  ${versions.join('; ')}`, '']
-  if (!hosts.length) return [...lines, 'No outgoing TLS connections were seen.'].join('\n')
+  const missing = unwatched.map(({ name, reason }) => `  ${name}  ${reason}`)
+  if (missing.length) {
+    missing.unshift('', paint('yellow', 'Not watched, so their connections are not here:'))
+  }
+  if (!hosts.length) {
+    const where = missing.length ? ' in what was watched' : ''
+    return [...lines, `No outgoing TLS connections were seen${where}.`, ...missing].join('\n')
+  }
 
   const width = Math.max(...hosts.map((item) => hostName(item).length))
   for (const item of hosts) {
@@ -36,7 +43,7 @@ export function formatReport(report: Report, { color = false }: FormatOptions = 
   }
   const count = hosts.filter(({ status }) => status === 'protected').length
   const summary = `${count} of ${plural(hosts.length)} with a post-quantum key exchange.`
-  return [...lines, '', `${summary} Certificates are not checked.`].join('\n')
+  return [...lines, '', `${summary} Certificates are not checked.`, ...missing].join('\n')
 }
 
 function describe({ status, outcomes }: HostReport): string {

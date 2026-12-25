@@ -28,10 +28,18 @@ export interface HostReport {
   outcomes: Outcome[]
 }
 
+/** A process or worker thread that ran without being watched, so its connections are missing. */
+export interface Unwatched {
+  name: string
+  reason: string
+}
+
 export interface Report {
   format: 1
   runtimes: { node: string; openssl: string }[]
   hosts: HostReport[]
+  /** Only there when something was not watched. */
+  unwatched?: Unwatched[]
 }
 
 const WORST_FIRST: Status[] = ['switched-off', 'not-yet', 'protected', 'unknown']
