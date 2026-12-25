@@ -14,6 +14,10 @@ export interface RunResult {
   report: Report | undefined
 }
 
+/** Sent to every process of a terminal, so the command has already received them. */
+const FROM_TERMINAL: readonly NodeJS.Signals[] = ['SIGINT', 'SIGQUIT']
+const SIGNALS: readonly NodeJS.Signals[] = [...FROM_TERMINAL, 'SIGTERM', 'SIGHUP']
+
 /**
  * Runs a command and watches every Node.js process it starts.
  * With `quietStdout`, what the command prints goes to stderr.
@@ -55,15 +59,13 @@ function collect(folder: string): Report | undefined {
 
 /** The command decides what to do with a signal, and this process waits for it to end. */
 function passSignals(child: ChildProcess): () => void {
-  const handlers = (['SIGINT', 'SIGTERM', 'SIGHUP'] as const).map((signal) => {
-    const handler = () => {
-      // Ctrl+C in a terminal already reaches the command.
-      if (signal !== 'SIGINT' || !process.stdin.isTTY) child.kill(signal)
-    }
-    process.on(signal, handler)
-    return [signal, handler] as const
-  })
-  return () => handlers.forEach(([signal, handler]) => process.off(signal, handler))
+  // Any of them can be a pipe or a file, as in `echo | kyberscope -- node app.js`.
+  const inTerminal = [process.stdin, process.stdout, process.stderr].some(({ isTTY }) => isTTY)
+  const forward = (signal: NodeJS.Signals) => {
+    if (!inTerminal || !FROM_TERMINAL.includes(signal)) child.kill(signal)
+  }
+  for (const signal of SIGNALS) process.on(signal, forward)
+  return () => SIGNALS.forEach((signal) => process.off(signal, forward))
 }
 
 async function start(program: string, args: string[], options: SpawnOptions) {
