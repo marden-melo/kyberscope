@@ -17,7 +17,7 @@ import { addOutcome, emptyReport, type Outcome, type Report } from './report.ts'
 import { quietly, watchTls } from './watch.ts'
 
 export { formatReport, type FormatOptions } from './format.ts'
-export type { Cause, HostReport, Outcome, Report, Status } from './report.ts'
+export type { Cause, HostReport, Outcome, Report, Status, Unwatched } from './report.ts'
 
 /** What a worker thread tells the main thread. */
 interface Seen {

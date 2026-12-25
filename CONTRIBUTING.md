@@ -23,20 +23,21 @@ node src/cli.ts -- node your-app.js
 
 ## Where things are
 
-| File                  | What it does                                                    |
-| --------------------- | --------------------------------------------------------------- |
-| `src/watch.ts`        | Wraps `tls.connect` and listens to each socket                  |
-| `src/settings.ts`     | Reads the TLS settings of the app that matter here              |
-| `src/offer.ts`        | Builds a ClientHello in memory and reads what it offers         |
-| `src/explain.ts`      | Decides the result and finds the cause                          |
-| `src/groups.ts`       | The TLS groups that include ML-KEM                              |
-| `src/report.ts`       | The report, how reports are joined and compared with a baseline |
-| `src/index.ts`        | What `--import` loads: starts watching, writes the report       |
-| `src/preload.cts`     | What the command line loads in each process, before the app     |
-| `src/node-options.ts` | Adds the preload to `NODE_OPTIONS`                              |
-| `src/run.ts`          | Runs your command and collects the reports of its processes     |
-| `src/cli.ts`          | The command line                                                |
-| `src/format.ts`       | The text it prints                                              |
+| File                  | What it does                                                            |
+| --------------------- | ----------------------------------------------------------------------- |
+| `src/watch.ts`        | Wraps `tls.connect` and listens to each socket                          |
+| `src/settings.ts`     | Reads the TLS settings of the app that matter here                      |
+| `src/offer.ts`        | Builds a ClientHello in memory and reads what it offers                 |
+| `src/explain.ts`      | Decides the result and finds the cause                                  |
+| `src/groups.ts`       | The TLS groups that include ML-KEM                                      |
+| `src/report.ts`       | The report, how reports are joined and compared with a baseline         |
+| `src/index.ts`        | What `--import` loads: starts watching, writes the report               |
+| `src/preload.cts`     | What the command line loads in each process, before the app             |
+| `src/escapes.ts`      | Finds the processes and threads that the app starts without the preload |
+| `src/node-options.ts` | Adds the preload to `NODE_OPTIONS`                                      |
+| `src/run.ts`          | Runs your command and collects the reports of its processes             |
+| `src/cli.ts`          | The command line                                                        |
+| `src/format.ts`       | The text it prints                                                      |
 
 ## Rules that keep it trustworthy
 

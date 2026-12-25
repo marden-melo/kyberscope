@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readEscapes } from './escapes.ts'
 import { withPreload } from './node-options.ts'
 import { mergeReports, parseReport, type Report } from './report.ts'
 
@@ -47,7 +48,9 @@ function collect(folder: string): Report | undefined {
   const reports = readdirSync(folder)
     .filter((name) => name.endsWith('.json'))
     .map((name) => parseReport(readFileSync(join(folder, name), 'utf8')))
-  return reports.length ? mergeReports(reports) : undefined
+  if (!reports.length) return undefined
+  const unwatched = readEscapes(folder)
+  return { ...mergeReports(reports), ...(unwatched.length && { unwatched }) }
 }
 
 /** The command decides what to do with a signal, and this process waits for it to end. */

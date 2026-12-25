@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { suite, test } from 'node:test'
 import { withPreload } from '../src/node-options.ts'
@@ -67,6 +67,49 @@ suite('output', { concurrency: 2 }, () => {
       report.hosts.map((host) => [host.port, host.status]),
       [[port, 'protected']],
     )
+  })
+
+  test('what ran without being watched is not called clean', hybrid, async () => {
+    const port = await serve()
+    const request = `fetch('https://localhost:${port}/').then((r) => r.text())`
+    const { code, stderr } = await kyberscope(
+      ...node(`
+        import { spawnSync } from 'node:child_process'
+        import { Worker } from 'node:worker_threads'
+        const { KYBERSCOPE_DIR, NODE_OPTIONS, ...env } = process.env
+        const code = ${JSON.stringify(request)}
+        spawnSync(process.execPath, ['--eval', code], { stdio: 'inherit', env })
+        new Worker(code, { eval: true, env })`),
+    )
+    assert.equal(code, 0)
+    assert.match(stderr, /^No outgoing TLS connections were seen in what was watched\.$/m)
+    assert.match(stderr, /^Not watched, so their connections are not here:$/m)
+    assert.match(stderr, /^ {2}\(child process of node\) {2}the app started it with an env/m)
+    assert.match(stderr, /^ {2}\(a worker thread\) {2}the app started it with an env/m)
+  })
+
+  test(
+    'a script that replaces NODE_OPTIONS, called by another one',
+    { skip: windows },
+    async () => {
+      const project = join(folder, 'project')
+      mkdirSync(project)
+      const scripts = { outer: 'npm run inner', inner: 'NODE_OPTIONS=--no-warnings node -p 6*7' }
+      writeFileSync(join(project, 'package.json'), JSON.stringify({ scripts }))
+      const command = ['npm', '--prefix', project, 'run', '--silent', 'outer']
+      const { stdout } = await kyberscope('--json', '--', ...command)
+      assert.deepEqual((JSON.parse(stdout) as Report).unwatched, [
+        { name: '(npm script inner)', reason: 'it replaces NODE_OPTIONS' },
+      ])
+    },
+  )
+
+  test('a process where it could not start', async () => {
+    const { report } = await watch(`
+      import { spawnSync } from 'node:child_process'
+      spawnSync(process.execPath, ['--no-experimental-require-module', '--eval', ''])`)
+    assert.equal(report.unwatched?.length, 1)
+    assert.match(report.unwatched[0]!.reason, /^kyberscope could not start in it \(ERR_\w+\)$/)
   })
 
   test('on demand, from the app', hybrid, async () => {
