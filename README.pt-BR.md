@@ -35,7 +35,7 @@ npx kyberscope -- node app.js
 npx kyberscope -- npm test
 ```
 
-Ele inclui as worker threads e os processos Node.js que o seu comando abre. Nada muda no seu código.
+Ele inclui as worker threads e os processos Node.js que o seu comando abre. Se eles continuam depois do seu comando, o Kyberscope espera por eles até 2 segundos, e o relatório avisa quando algum ainda está em execução. Nada muda no seu código.
 
 Se o pacote estiver instalado no projeto, você também pode carregá-lo por conta própria. O relatório sai quando o processo termina sozinho:
 

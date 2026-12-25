@@ -42,6 +42,9 @@ export interface Report {
   unwatched?: Unwatched[]
 }
 
+/** While a watched process runs, the folder of the command line has a file `<pid>.running`. */
+export const RUNNING = '.running'
+
 const WORST_FIRST: Status[] = ['switched-off', 'not-yet', 'protected', 'unknown']
 
 export const emptyReport = (): Report => ({

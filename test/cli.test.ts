@@ -240,6 +240,32 @@ suite('the command', { concurrency: 2 }, () => {
     assert.equal(exit, 3)
   })
 
+  test('it can end before the processes it started', hybrid, async () => {
+    const port = await serve()
+    /** Starts another process and ends as soon as that one runs. */
+    const leave = (code: string) => `
+      import { spawn } from 'node:child_process'
+      const args = ['--eval', ${JSON.stringify(`console.log('ready'); ${code}`)}]
+      const stdio = ['ignore', 'pipe', 'ignore']
+      const child = spawn(process.execPath, args, { detached: true, stdio })
+      child.stdout.once('data', () => process.exit())`
+    const request = `fetch('https://localhost:${port}/').then((r) => r.text())`
+    const late = await watch(leave(`setTimeout(() => ${request}, 500)`))
+    assert.deepEqual(
+      late.report.hosts.map((host) => [host.port, host.status]),
+      [[port, 'protected']],
+    )
+    assert.equal(late.report.unwatched, undefined)
+
+    const { report } = await watch(leave('setTimeout(() => {}, 6000)'))
+    assert.deepEqual(report.unwatched, [
+      {
+        name: '(a process that is still running)',
+        reason: 'it did not end with the command, and its next connections are not seen',
+      },
+    ])
+  })
+
   test('Ctrl+C in a terminal reaches it only once', { skip: windows }, async () => {
     // The terminal sends it to both processes. Here only kyberscope gets it, so the app must not.
     const code = `

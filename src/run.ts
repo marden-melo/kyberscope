@@ -3,9 +3,10 @@ import { once } from 'node:events'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { readEscapes } from './escapes.ts'
 import { withPreload } from './node-options.ts'
-import { mergeReports, parseReport, type Report } from './report.ts'
+import { mergeReports, parseReport, RUNNING, type Report } from './report.ts'
 
 export interface RunResult {
   /** The exit code of the command, or 128 plus the number of the signal that ended it. */
@@ -17,6 +18,9 @@ export interface RunResult {
 /** Sent to every process of a terminal, so the command has already received them. */
 const FROM_TERMINAL: readonly NodeJS.Signals[] = ['SIGINT', 'SIGQUIT']
 const SIGNALS: readonly NodeJS.Signals[] = [...FROM_TERMINAL, 'SIGTERM', 'SIGHUP']
+
+/** How long to wait for processes that end after the command. */
+const LAST_WAIT_MS = 2000
 
 /**
  * Runs a command and watches every Node.js process it starts.
@@ -39,21 +43,52 @@ export async function run(
     })
     const stop = passSignals(child)
     if (child.exitCode === null && child.signalCode === null) await once(child, 'exit')
+    const isOver = await waitForOthers(folder)
     stop()
     const { exitCode, signalCode } = child
     const code = exitCode ?? 128 + (signalCode ? constants.signals[signalCode] : 0)
-    return { code, report: collect(folder) }
+    return { code, report: collect(folder, isOver) }
   } finally {
-    rmSync(folder, { recursive: true, force: true })
+    remove(folder)
   }
 }
 
-function collect(folder: string): Report | undefined {
+/** With Ctrl+C, the command can end before the processes it started. False if some still run. */
+async function waitForOthers(folder: string): Promise<boolean> {
+  const isRunning = (name: string) =>
+    name.endsWith(RUNNING) && isAlive(Number(name.slice(0, -RUNNING.length)))
+  for (const start = Date.now(); readdirSync(folder).some(isRunning); await sleep(50)) {
+    if (Date.now() - start > LAST_WAIT_MS) return false
+  }
+  return true
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
+
+function remove(folder: string): void {
+  try {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+  } catch {
+    // A process that still runs can be using it. It only has hosts, ports and TLS facts.
+  }
+}
+
+function collect(folder: string, isOver: boolean): Report | undefined {
   const reports = readdirSync(folder)
     .filter((name) => name.endsWith('.json'))
     .map((name) => parseReport(readFileSync(join(folder, name), 'utf8')))
   if (!reports.length) return undefined
   const unwatched = readEscapes(folder)
+  if (!isOver) {
+    const reason = 'it did not end with the command, and its next connections are not seen'
+    unwatched.push({ name: '(a process that is still running)', reason })
+  }
   return { ...mergeReports(reports), ...(unwatched.length && { unwatched }) }
 }
 

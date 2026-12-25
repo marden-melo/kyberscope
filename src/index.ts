@@ -3,7 +3,7 @@
  * the report when the process ends.
  */
 import { randomUUID } from 'node:crypto'
-import { renameSync, writeFileSync, writeSync } from 'node:fs'
+import { renameSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { isatty } from 'node:tty'
 import {
@@ -13,7 +13,7 @@ import {
   type MessagePort,
 } from 'node:worker_threads'
 import { formatReport } from './format.ts'
-import { addOutcome, emptyReport, type Outcome, type Report } from './report.ts'
+import { addOutcome, emptyReport, RUNNING, type Outcome, type Report } from './report.ts'
 import { quietly, watchTls } from './watch.ts'
 
 export { formatReport, type FormatOptions } from './format.ts'
@@ -65,6 +65,7 @@ function start(report: Report): Watcher {
 
   const folder = process.env['KYBERSCOPE_DIR']
   const file = folder && join(folder, `${randomUUID()}.json`)
+  const running = folder && join(folder, `${process.pid}${RUNNING}`)
   // Written on every news, because a process that is killed has no last moment.
   const save = () => {
     if (!file) return
@@ -86,9 +87,13 @@ function start(report: Report): Watcher {
       // takes a BroadcastChannel here.
       const port = channel as unknown as MessagePort
       for (let next; (next = receiveMessageOnPort(port));) add(next.message as Seen)
-      if (!file) writeSync(STDERR, `\n${formatReport(report, { color })}\n`)
+      if (running) rmSync(running, { force: true })
+      else writeSync(STDERR, `\n${formatReport(report, { color })}\n`)
     }),
   )
-  quietly(save)
+  quietly(() => {
+    save()
+    if (running) writeFileSync(running, '')
+  })
   return { report, flush }
 }
