@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { suite, test } from 'node:test'
+import { withPreload } from '../src/node-options.ts'
 import { compareReports, type HostReport, type Report } from '../src/report.ts'
 import { VERSION } from '../src/version.ts'
 import { app, cli, execute, folder, hybrid, serve, watch, watcher } from './helpers.ts'
 
+const windows = process.platform === 'win32'
 const kyberscope = (...args: string[]) => execute(process.execPath, [cli, ...args])
 const node = (code: string) => ['--', process.execPath, ...app(code)]
 const get = (port: number, options = '') => `
@@ -153,6 +156,20 @@ suite('the command', { concurrency: 2 }, () => {
     assert.equal((await execute(process.execPath, args, { env })).stdout, 'mine yes\n')
   })
 
+  test('the file to load can have spaces, quotes and backslashes in its path', () => {
+    const file = join(folder, windows ? 'my file.cjs' : 'my "file" \\ here.cjs')
+    writeFileSync(file, "console.log('loaded')")
+    for (const existing of [undefined, '', '--no-warnings']) {
+      const env = { ...process.env, NODE_OPTIONS: withPreload(existing, file) }
+      const options = { env, encoding: 'utf8' } as const
+      assert.equal(spawnSync(process.execPath, ['--eval', ''], options).stdout, 'loaded\n')
+    }
+    assert.equal(withPreload('--a', 'C:\\x\\p.cjs'), '--a --require C:\\x\\p.cjs')
+    assert.equal(withPreload('', 'C:\\my x\\p.cjs'), '--require "C:\\\\my x\\\\p.cjs"')
+    const once = withPreload('--no-warnings')
+    assert.equal(withPreload(once), once)
+  })
+
   test('scripts of package.json', async () => {
     writeFileSync(join(folder, 'package.json'), '{"scripts":{"hello":"node -p 6*7"}}')
     const { stdout } = await kyberscope('--', 'npm', '--prefix', folder, 'run', '--silent', 'hello')
@@ -170,7 +187,7 @@ suite('the command', { concurrency: 2 }, () => {
     assert.match(other.stderr, /did not start any Node\.js process/)
   })
 
-  test('a signal reaches it', { skip: process.platform === 'win32' }, async () => {
+  test('a signal reaches it', { skip: windows }, async () => {
     const code = `
       process.on('SIGTERM', () => { console.log('stopping'); process.exit(3) })
       setInterval(() => {}, 1000)

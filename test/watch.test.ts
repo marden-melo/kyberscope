@@ -50,6 +50,17 @@ suite('every way to connect', { ...hybrid, concurrency: 2 }, () => {
       ])
     })
   }
+
+  test('a function that was kept before the app started', async () => {
+    const port = await serve()
+    const setup = join(folder, 'set up.cjs')
+    writeFileSync(setup, "globalThis.kept = require('node:tls').connect")
+    const code = `const socket = kept(${port}, 'localhost', () => socket.destroy())`
+    const { report } = await watch(code, { flags: ['--require', setup] })
+    assert.deepEqual(report.hosts, [
+      { host: 'localhost', port, status: 'protected', outcomes: [PROTECTED] },
+    ])
+  })
 })
 
 suite('why a connection is not protected', { ...hybrid, concurrency: 2 }, () => {
