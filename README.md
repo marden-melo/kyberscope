@@ -75,15 +75,16 @@ npx kyberscope --save kyberscope.json -- npm test
 npx kyberscope --baseline kyberscope.json -- npm test
 ```
 
-The second command exits with 1 if a host that was protected no longer is. Hosts that this run did not reach are listed but do not fail it.
+The second command exits with 1 if a host that was protected no longer is. Hosts that this run did not reach are listed but do not fail it. With `--strict` they do, and so does a process that could not be watched or that still runs after your command.
 
 | Option              |                                                                        |
 | ------------------- | ---------------------------------------------------------------------- |
 | `--save <file>`     | Save the report, to use it as a baseline                               |
 | `--baseline <file>` | Fail if a host that was protected in this report no longer is          |
+| `--strict`          | Fail also if a protected host was not checked or a process not watched |
 | `--json`            | Print the report as JSON. What your command prints then goes to stderr |
 
-The exit code of your command is kept. If it is 0, Kyberscope exits with 1 when a host lost its protection and with 2 when it could not do what you asked.
+The exit code of your command is kept. If it is 0, Kyberscope exits with 1 when a host lost its protection or `--strict` found something missing, and with 2 when it could not do what you asked.
 
 ## What it does to your app
 

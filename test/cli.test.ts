@@ -145,6 +145,34 @@ suite('baseline', { ...hybrid, concurrency: 2 }, () => {
     assert.match(missing.stderr, /not checked in this run: localhost:\d+/)
   })
 
+  test('--strict fails also for what was not checked or not watched', async () => {
+    const strict = join(folder, 'strict.json')
+    const port = await serve()
+    await kyberscope('--save', strict, ...node(get(port)))
+    const alone = `
+      import { spawnSync } from 'node:child_process'
+      spawnSync(process.execPath, ['--eval', ''], { env: {} })`
+    const options = ['--strict', '--baseline', strict]
+    const [same, missing, unwatched, lenient, failed] = await Promise.all([
+      kyberscope(...options, ...node(get(port))),
+      kyberscope(...options, ...node('')),
+      kyberscope('--strict', ...node(alone)),
+      kyberscope(...node(alone)),
+      kyberscope(...options, ...node('process.exit(7)')),
+    ])
+    assert.equal(same.code, 0, same.stderr)
+    assert.doesNotMatch(same.stderr, /--strict/)
+    assert.equal(missing.code, 1)
+    assert.match(missing.stderr, /--strict fails because .* not checked \(localhost:\d+\)\.$/m)
+    assert.equal(unwatched.code, 1)
+    assert.match(
+      unwatched.stderr,
+      /--strict fails because .* watched: \(child process of node\)\.$/m,
+    )
+    assert.equal(lenient.code, 0)
+    assert.equal(failed.code, 7)
+  })
+
   test('refuses a file that is not a report, before running anything', async () => {
     const wrong = join(folder, 'wrong.json')
     writeFileSync(wrong, '{}')
