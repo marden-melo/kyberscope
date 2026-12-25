@@ -95,7 +95,8 @@ Ele envolve `tls.connect` e `tls.createSecureContext` e escuta cada socket até 
 - Precisa do Node.js 22.18 ou mais novo. Os grupos pós-quânticos vêm com o OpenSSL 3.5, ou seja, com o Node.js 22.20, 24.5 ou mais novo. Nos anteriores, todas as linhas dizem isso.
 - "The server" é quem responde à conexão. Pode ser uma CDN, um balanceador ou um proxy da empresa na frente do servidor real.
 - Ele não vê conexões feitas fora de `tls.connect`: `new tls.TLSSocket()` usado diretamente, HTTP/3, módulos nativos e programas que não são Node.js.
-- Uma worker thread criada com `env` próprio, ou com `execArgv` próprio quando você usa `--import`, pode ficar de fora.
+- Uma worker thread criada com `env` próprio pode ficar de fora.
+- O que o seu próprio `NODE_OPTIONS` carrega com `--require` roda antes do Kyberscope. Se você mesmo o carrega com `--import`, isso vale para todo `--require`, e uma worker thread criada com `execArgv` próprio pode ficar de fora.
 - Em `npx kyberscope -- npm test`, as conexões do próprio npm também aparecem.
 
 Para testar um servidor de fora, sem um app, use uma ferramenta feita para isso, como [pqc-tls-check](https://www.npmjs.com/package/pqc-tls-check) ou [post-quantum-ready](https://www.npmjs.com/package/post-quantum-ready), ou o próprio OpenSSL 3.5:
