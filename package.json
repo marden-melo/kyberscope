@@ -1,6 +1,6 @@
 {
   "name": "kyberscope",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "See which outgoing TLS connections of your Node.js app use a post-quantum key exchange, and why the others do not.",
   "keywords": [
     "tls",
