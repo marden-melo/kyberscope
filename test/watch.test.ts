@@ -179,6 +179,19 @@ test('other groups with ML-KEM count too', hybrid, async () => {
   assert.match(outcome.reason, /SecP384r1MLKEM1024/)
 })
 
+test('says when the app put a classic group first', hybrid, async () => {
+  const port = await serve({ ecdhCurve: 'X25519MLKEM768:X25519' })
+  const outcome = await outcomeOf(`
+    import tls from 'node:tls'
+    const options = { host: 'localhost', port: ${port}, ecdhCurve: 'X25519:X25519MLKEM768' }
+    const socket = tls.connect(options, () => socket.destroy())`)
+  assert.equal(outcome.status, 'not-yet')
+  assert.equal(
+    outcome.reason,
+    'the app offered X25519MLKEM768 after X25519 in ecdhCurve, the server chose X25519',
+  )
+})
+
 suite('the life of a connection', { ...hybrid, concurrency: 2 }, () => {
   test('keep-alive', async () => {
     const { report } = await watch(`

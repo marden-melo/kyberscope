@@ -37,7 +37,7 @@ npx kyberscope -- npm test
 
 It includes the worker threads and the Node.js processes that your command starts. If they go on after your command, Kyberscope waits up to 2 seconds for them, and the report says when one is still running. Nothing changes in your code.
 
-If the package is installed in your project, you can also load it yourself. The report comes out when the process ends on its own:
+If the package is installed in your project, you can also load it yourself. The report comes out when the process ends on its own. It includes the worker threads, but not the other processes that it starts, and it does not list them:
 
 ```sh
 node --import kyberscope app.js
@@ -64,7 +64,9 @@ Importing it starts the watching, so import it before anything that connects.
 
 Kyberscope does not guess the cause. It builds the first message of a handshake in memory with the same settings as your app, without connecting to anything, and reads what is offered there. Then it tries the settings one by one to find which of them removes it. When that proves nothing, the line says that the cause is unknown.
 
-If a host had connections with different results, the line shows the worst one.
+If the line says that the app offered it after another group in `ecdhCurve`, put it first there: some servers follow that order.
+
+If a host had connections with different results, the line shows the worst one. A failed attempt only counts if there is nothing else.
 
 ## Keep it that way
 

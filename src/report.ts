@@ -45,7 +45,11 @@ export interface Report {
 /** While a watched process runs, the folder of the command line has a file `<pid>.running`. */
 export const RUNNING = '.running'
 
-const WORST_FIRST: Status[] = ['switched-off', 'not-yet', 'protected', 'unknown']
+const WORST_FIRST: Status[] = ['switched-off', 'not-yet', 'unknown', 'protected']
+
+/** A failed attempt exchanged no keys, so it goes last. */
+const rank = ({ status, cause }: Outcome) =>
+  cause === 'no-connection' ? WORST_FIRST.length : WORST_FIRST.indexOf(status)
 
 export const emptyReport = (): Report => ({
   format: 1,
@@ -74,7 +78,7 @@ export function addOutcome(
     item.status === status && item.reason === reason && item.protocol === protocol
   if (entry.outcomes.some(same)) return false
   entry.outcomes.push(outcome)
-  entry.outcomes.sort((a, b) => WORST_FIRST.indexOf(a.status) - WORST_FIRST.indexOf(b.status))
+  entry.outcomes.sort((a, b) => rank(a) - rank(b))
   entry.status = entry.outcomes[0]!.status
   return true
 }
