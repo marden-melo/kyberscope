@@ -30,7 +30,9 @@ export function explain({ protocol, group }: Negotiated, settings?: Settings): O
 
   if (offered?.length) {
     const chose = protocol === 'TLSv1.3' ? group : `${protocol}, which cannot use it`
-    const reason = `the app offered ${offered.join(', ')}, the server chose ${chose}`
+    const first = protocol === 'TLSv1.3' ? classicFirst(settings!) : undefined
+    const order = first ? ` after ${first} in ecdhCurve` : ''
+    const reason = `the app offered ${offered.join(', ')}${order}, the server chose ${chose}`
     return { ...facts, status: 'not-yet', cause: 'server', reason }
   }
   if (!isSupported()) {
@@ -45,6 +47,13 @@ export function explain({ protocol, group }: Negotiated, settings?: Settings): O
   }
   const used = facts.group ?? protocol
   return { ...facts, status: 'not-yet', cause: 'unknown', reason: `used ${used}, cause unknown` }
+}
+
+/** The group that the app put before the post-quantum ones. Some servers follow that order. */
+function classicFirst({ given, defaults }: Settings): string | undefined {
+  const curves = given.ecdhCurve ?? defaults.ecdhCurve
+  const first = curves.split(/[:/]/)[0]!
+  return curves === 'auto' || isPostQuantum(first) ? undefined : first
 }
 
 /** With this option a resumed session may reuse its old secret, and then nothing is exchanged. */

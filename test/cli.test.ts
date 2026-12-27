@@ -3,8 +3,10 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { suite, test } from 'node:test'
+import { explain } from '../src/explain.ts'
 import { withPreload } from '../src/node-options.ts'
-import { compareReports, type HostReport, type Report } from '../src/report.ts'
+import { addOutcome, compareReports, emptyReport } from '../src/report.ts'
+import type { HostReport, Report } from '../src/report.ts'
 import { VERSION } from '../src/version.ts'
 import { app, cli, execute, folder, hybrid, serve, watch, watcher } from './helpers.ts'
 
@@ -203,6 +205,21 @@ suite('baseline', { ...hybrid, concurrency: 2 }, () => {
       unchecked.map((item) => item.host),
       ['b', 'c'],
     )
+  })
+
+  test('a connection that nobody could tell is worse than a protected one', () => {
+    const report = emptyReport()
+    addOutcome(report, 'a', 443, explain({ protocol: 'TLSv1.3', group: 'X25519MLKEM768' }))
+    const before = structuredClone(report)
+    const failed = { protocol: null, group: null, reason: 'closed early' }
+    addOutcome(report, 'a', 443, { status: 'unknown', cause: 'no-connection', ...failed })
+    assert.equal(report.hosts[0]!.status, 'protected')
+    addOutcome(report, 'a', 443, explain({ protocol: 'TLSv1.3', group: null }))
+    assert.equal(report.hosts[0]!.status, 'unknown')
+    assert.equal(report.hosts[0]!.outcomes[0]!.cause, 'unknown')
+    assert.equal(compareReports(before, report).unchecked.length, 1)
+    addOutcome(report, 'a', 443, explain({ protocol: 'TLSv1.3', group: 'X25519' }))
+    assert.equal(report.hosts[0]!.status, 'not-yet')
   })
 })
 
